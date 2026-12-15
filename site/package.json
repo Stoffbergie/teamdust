@@ -12,6 +12,6 @@
     "@types/node": "catalog:",
     "htmlparser2": "catalog:",
     "vite-plus": "catalog:",
-    "wrangler": "4.170.0"
+    "wrangler": "4.173.1"
   }
 }
