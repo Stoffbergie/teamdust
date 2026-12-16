@@ -42,6 +42,18 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Cache Vite+ task cache
+        uses: usejog/cache@v1
+        with:
+          path: node_modules/.vite/task-cache
+          key: vp-task-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
+          restore-keys: |
+            vp-task-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
+          share: pr
+          cross-branch: prefix
+          promote: prefix
+          compression: zstd-fast
+
       - name: Format, lint, typecheck, tests & Rust
         run: |
           set -uo pipefail
