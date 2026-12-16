@@ -16,3 +16,10 @@
 - `apps/web` dumb client boundary (no `node:*` or server imports): `scripts/lint/oxlintConfig.ts`
 - No inline, standalone `//`, or non-JSDoc block comments: `scripts/lint/oxlintConfig.ts` (`eslint/no-inline-comments`), `scripts/repoInvariants.test.ts`
 - Semantic tokens only, warm stone ground, WCAG AA contrast, no shortcuts outside `ShortcutsModal`, no thick accent bars/main-pane shadows/native checkboxes/scroll-key remounts, Lucide `2.2` stroke & `MARKER_ICON`: `scripts/designInvariants.test.ts`
+
+## CI runs on Jog
+
+Jobs whose `runs-on` is `jog`, `jog-4vcpu`, `jog-8vcpu`, `jog-16vcpu`, or `jog-32vcpu` run on Jog (`https://usejog.com`), not on GitHub-hosted machines.
+Keep them on Jog: never switch a failing job back to `ubuntu-latest` to make it pass.
+If a job fails because a tool is missing, add a step that installs it.
+Sizes, prices, and preinstalled tools: https://usejog.com/llms.txt
