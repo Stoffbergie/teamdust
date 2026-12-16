@@ -16,7 +16,7 @@ concurrency:
 jobs:
   deploy:
     name: Deploy teamdust.stoff.dev
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: jog
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
