@@ -1,4 +1,3 @@
-import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import { useCallback, useState, type Dispatch, type SetStateAction } from "react";
@@ -7,6 +6,7 @@ import type { DesktopSetupStatus } from "@teamdust/contracts";
 
 import { TeamdustClient } from "../rpc/client.ts";
 import { runTeamdust } from "../rpc/runtime.ts";
+import { failureMessage } from "./failures.ts";
 import type { SetupSessionProbe } from "./setupState.ts";
 
 const INITIAL_SESSION: SetupSessionProbe = {
@@ -48,11 +48,10 @@ export function useSessionProbe(preview: DesktopSetupStatus | null, onProbeError
     void runTeamdust(effect)
       .then((exit) => {
         if (!Exit.isSuccess(exit)) {
-          const failure = Cause.squash(exit.cause);
           setSession({
             status: "error",
             accounts: [],
-            error: failure instanceof Error ? failure.message : String(failure),
+            error: failureMessage(exit.cause),
           });
           onProbeError?.();
           return;

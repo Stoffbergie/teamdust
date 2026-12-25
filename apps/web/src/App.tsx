@@ -1,8 +1,6 @@
-import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
-import * as Option from "effect/Option";
 import * as Schedule from "effect/Schedule";
 import * as Stream from "effect/Stream";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -87,6 +85,7 @@ import {
   saveInFlightPendingDraft,
   useDraftConversationIds,
 } from "./lib/drafts.ts";
+import { classifySendFailure, failureMessage } from "./lib/failures.ts";
 import { conversationCacheKey, createMessageLruCache } from "./lib/messageCache.ts";
 import {
   applyConfirmedSendPreview,
@@ -138,13 +137,6 @@ interface PendingMessage {
   readonly status: PendingMessageStatus;
   readonly errorMessage: string | null;
 }
-
-const DETERMINISTIC_SEND_ERROR_TAGS = new Set([
-  "ReadOnlyModeError",
-  "TenantMismatchError",
-  "InvalidInputError",
-  "ConversationNotFoundError",
-]);
 
 function compareMessages(a: Message, b: Message): number {
   const byTime = a.createdAt.localeCompare(b.createdAt);
@@ -240,28 +232,6 @@ function applyOptimisticReaction(
       },
     ],
   };
-}
-
-function classifySendFailure(cause: Cause.Cause<unknown>): {
-  readonly deterministic: boolean;
-  readonly message: string;
-} {
-  const errOpt = Cause.findErrorOption(cause);
-  if (Option.isSome(errOpt)) {
-    const err = errOpt.value;
-    if (typeof err === "object" && err !== null && "_tag" in err && typeof err._tag === "string") {
-      const msg =
-        "message" in err && typeof err.message === "string" ? err.message : String(err._tag);
-      return {
-        deterministic: DETERMINISTIC_SEND_ERROR_TAGS.has(err._tag),
-        message: msg,
-      };
-    }
-    if (err instanceof Error) {
-      return { deterministic: false, message: err.message };
-    }
-  }
-  return { deterministic: false, message: Cause.pretty(cause) };
 }
 
 function fetchAccountSlices(allActivityTenants = false) {
@@ -955,7 +925,7 @@ export function App() {
           }),
         );
         if (Exit.isFailure(prepResult)) {
-          setCallJoinError(String(prepResult.cause));
+          setCallJoinError(failureMessage(prepResult.cause));
           return;
         }
         if (activeCallRef.current !== null) {
@@ -1003,7 +973,7 @@ export function App() {
         );
         if (Exit.isFailure(joinResult)) {
           engine.dispose();
-          setCallJoinError(String(joinResult.cause));
+          setCallJoinError(failureMessage(joinResult.cause));
           return;
         }
         ownedCallIdRef.current = joinResult.value.callId;
@@ -1494,7 +1464,7 @@ export function App() {
       if (seq < latestAppliedSeqRef.current || accountEpochRef.current !== epoch) return null;
       latestAppliedSeqRef.current = seq;
       if (Exit.isFailure(result)) {
-        setError(String(result.cause));
+        setError(failureMessage(result.cause));
         return null;
       }
       const data = result.value;
@@ -1789,7 +1759,7 @@ export function App() {
         if (seq < latestAppliedSeqRef.current || accountEpochRef.current !== epoch) continue;
         latestAppliedSeqRef.current = seq;
         if (Exit.isFailure(result)) {
-          setError(String(result.cause));
+          setError(failureMessage(result.cause));
           continue;
         }
         const data = result.value;
