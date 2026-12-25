@@ -33,25 +33,33 @@ export interface CookieRow {
   readonly encrypted_value: Uint8Array;
 }
 
-const PBKDF2_SALT = Buffer.from("saltysalt");
-const ENCRYPTED_PREFIX = Buffer.from("v10");
+/**
+ * Opens cookies by the tag they start with. Both keys come from the same Keychain password.
+ * Chromium writes `v11` for an app outside the default data folder, as Teams does since December 2026.
+ */
+export interface DecryptionKeys {
+  readonly v10: Buffer;
+  readonly v11: Buffer;
+}
+
+const ENCRYPTION_TAG_LENGTH = 3;
 const CDL_WORKER_PREFIX =
   "https://cdl-worker/cdl-worker-cache-manager/cdl-worker-aggregated-user-data/";
 const JWT_PATTERN = "eyJ[A-Za-z0-9_-]+\\.eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+";
 
-/** Derives the 16-byte AES-128-CBC key used by Chromium Safe Storage on macOS. */
-export function deriveDecryptionKey(safeStorageKey: Buffer): Buffer {
-  return NodeCrypto.pbkdf2Sync(safeStorageKey, PBKDF2_SALT, 1003, 16, "sha1");
+/** Derives the 16-byte AES-128-CBC keys used by Chromium Safe Storage on macOS. */
+export function deriveDecryptionKeys(safeStorageKey: Buffer): DecryptionKeys {
+  const deriveKey = (salt: string) => NodeCrypto.pbkdf2Sync(safeStorageKey, salt, 1003, 16, "sha1");
+  return { v10: deriveKey("saltysalt"), v11: deriveKey("pepper") };
 }
 
-function decryptValue(encrypted: Buffer, key: Buffer): string {
-  if (encrypted.length === 0) return "";
-  if (encrypted.length < 3 || !encrypted.subarray(0, 3).equals(ENCRYPTED_PREFIX)) {
-    return encrypted.toString("utf8");
-  }
+function decryptValue(encrypted: Buffer, keys: DecryptionKeys): string {
+  const tag = encrypted.toString("latin1", 0, ENCRYPTION_TAG_LENGTH);
+  if (tag !== "v10" && tag !== "v11") return encrypted.toString("utf8");
   const iv = Buffer.alloc(16, 0x20);
-  const decipher = NodeCrypto.createDecipheriv("aes-128-cbc", key, iv);
-  const decrypted = Buffer.concat([decipher.update(encrypted.subarray(3)), decipher.final()]);
+  const decipher = NodeCrypto.createDecipheriv("aes-128-cbc", keys[tag], iv);
+  const encryptedBody = encrypted.subarray(ENCRYPTION_TAG_LENGTH);
+  const decrypted = Buffer.concat([decipher.update(encryptedBody), decipher.final()]);
   return decrypted.toString("utf8");
 }
 
@@ -133,9 +141,9 @@ function parseTokenFromDecrypted(
 }
 
 /** Decrypts cookie rows and returns active JWT tokens sorted by newest expiration first. */
-export function extractTokensWithKey(
+export function extractTokensWithKeys(
   rows: ReadonlyArray<CookieRow>,
-  key: Buffer,
+  keys: DecryptionKeys,
 ): { readonly tokens: ReadonlyArray<ExtractedToken>; readonly decryptFailures: number } {
   const nowSeconds = Math.floor(Date.now() / 1000);
   const tokens: Array<ExtractedToken> = [];
@@ -144,7 +152,7 @@ export function extractTokensWithKey(
   for (const row of rows) {
     let decrypted = "";
     try {
-      decrypted = decryptValue(Buffer.from(row.encrypted_value), key);
+      decrypted = decryptValue(Buffer.from(row.encrypted_value), keys);
     } catch {
       decryptFailures += 1;
       continue;

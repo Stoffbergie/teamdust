@@ -7,14 +7,16 @@ import { DatabaseSync } from "node:sqlite";
 
 import type { DesktopKeychainUnlockResult, DesktopTeamsDataAccess } from "@teamdust/contracts";
 
+import { readCachedDecryptionKeys, writeCachedDecryptionKeys } from "./decryptionKeyCache.ts";
 import {
   decodeJwtPayload,
-  deriveDecryptionKey,
+  deriveDecryptionKeys,
   extractTokenOid,
-  extractTokensWithKey,
+  extractTokensWithKeys,
   parseCachedPresenceEntry,
   type CachedPresenceEntry,
   type CookieRow,
+  type DecryptionKeys,
   type DiscoveredAccount,
   type ExtractedToken,
 } from "./tokenCrypto.ts";
@@ -86,29 +88,8 @@ function serviceWorkerCachePath(): string {
   );
 }
 
-function cachedKeyPaths(): ReadonlyArray<string> {
-  const appSupport = NodePath.join(NodeOS.homedir(), "Library/Application Support");
-  return [
-    NodePath.join(appSupport, "Teamdust", "teams-safe-storage-key.bin"),
-    NodePath.join(appSupport, "Better Teams", "teams-safe-storage-key.bin"),
-  ];
-}
-
-function readCachedDecryptionKey(): Buffer | null {
-  for (const filePath of cachedKeyPaths()) {
-    if (!NodeFS.existsSync(filePath)) continue;
-    const key = NodeFS.readFileSync(filePath);
-    if (key.length === 16) return key;
-  }
-  return null;
-}
-
-function writeCachedDecryptionKey(key: Buffer): void {
-  const target = cachedKeyPaths()[0];
-  if (target === undefined) return;
-  NodeFS.mkdirSync(NodePath.dirname(target), { recursive: true });
-  NodeFS.writeFileSync(target, key, { mode: 0o600 });
-  NodeFS.chmodSync(target, 0o600);
+function rememberDecryptionKeys(keys: DecryptionKeys): void {
+  writeCachedDecryptionKeys(keys);
   cachedKeyRejected = false;
 }
 
@@ -213,17 +194,17 @@ export function probeLocalTeamsAccess(): {
   }
   return {
     teamsData: probeCookiesAccess(cookiesDbPath()),
-    keychainCached: !cachedKeyRejected && readCachedDecryptionKey() !== null,
+    keychainCached: !cachedKeyRejected && readCachedDecryptionKeys() !== null,
   };
 }
 
-/** Prompts macOS Keychain for Microsoft Teams Safe Storage and caches the derived local key. */
+/** Prompts macOS Keychain for Microsoft Teams Safe Storage and caches the derived local keys. */
 export async function unlockTeamsKeychain(): Promise<DesktopKeychainUnlockResult> {
   if (process.platform !== "darwin") return { ok: true, error: null };
   try {
     const safeStorageKey = await getSafeStorageKey();
-    const decryptionKey = deriveDecryptionKey(safeStorageKey);
-    writeCachedDecryptionKey(decryptionKey);
+    const decryptionKeys = deriveDecryptionKeys(safeStorageKey);
+    rememberDecryptionKeys(decryptionKeys);
     invalidateTokenCache();
     return { ok: true, error: null };
   } catch {
@@ -315,9 +296,9 @@ async function extractTeamsTokens(): Promise<ReadonlyArray<ExtractedToken>> {
   if (freshCached !== null) return freshCached;
 
   const rows = readCookieRows(dbPath);
-  const cachedKey = cachedKeyRejected ? null : readCachedDecryptionKey();
-  if (cachedKey !== null) {
-    const outcome = extractTokensWithKey(rows, cachedKey);
+  const cachedKeys = cachedKeyRejected ? null : readCachedDecryptionKeys();
+  if (cachedKeys !== null) {
+    const outcome = extractTokensWithKeys(rows, cachedKeys);
     if (outcome.tokens.length > 0 || outcome.decryptFailures === 0) {
       cachedTokenState = { dbPath, fingerprint, cachedAtMs: nowMs, tokens: outcome.tokens };
       return filterActiveTokens(outcome.tokens);
@@ -328,9 +309,9 @@ async function extractTeamsTokens(): Promise<ReadonlyArray<ExtractedToken>> {
     throw new Error("Allow macOS Keychain access in Teamdust setup to connect Microsoft Teams.");
   }
   const safeStorageKey = await getSafeStorageKey();
-  const decryptionKey = deriveDecryptionKey(safeStorageKey);
-  const outcome = extractTokensWithKey(rows, decryptionKey);
-  writeCachedDecryptionKey(decryptionKey);
+  const decryptionKeys = deriveDecryptionKeys(safeStorageKey);
+  const outcome = extractTokensWithKeys(rows, decryptionKeys);
+  rememberDecryptionKeys(decryptionKeys);
   cachedTokenState = { dbPath, fingerprint, cachedAtMs: nowMs, tokens: outcome.tokens };
   return filterActiveTokens(outcome.tokens);
 }

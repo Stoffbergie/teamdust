@@ -17,7 +17,7 @@
     "apps/server/src/teams/calling/trouterClient.ts": 648,
     "apps/server/src/teams/realtimeEventApplier.ts": 317,
     "apps/server/src/teams/teamsMessageParser.ts": 559,
-    "apps/server/src/teams/tokenStore.ts": 370,
+    "apps/server/src/teams/tokenStore.ts": 353,
     "apps/web/src/App.tsx": 4461,
     "apps/web/src/calling/WebRtcCallEngine.ts": 1140,
     "apps/web/src/components/ActivityPane.tsx": 474,
