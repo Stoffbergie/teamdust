@@ -34,10 +34,10 @@
     "test": "vp test run"
   },
   "devDependencies": {
-    "@effect/tsgo": "0.77.1",
+    "@effect/tsgo": "0.78.0",
     "@types/node": "catalog:",
     "fast-check": "catalog:",
-    "knip": "^6.56.0",
+    "knip": "^6.56.2",
     "react-doctor": "^0.9.23",
     "vite-plus": "catalog:"
   },
